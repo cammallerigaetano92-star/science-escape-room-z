@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Protocollo Ignis - Stable Build</title>
+    <style>
+        :root { --neon: #00f2ff; --alert: #ff004c; --bg: #050a0f; }
+        body { background-color: var(--bg); color: white; font-family: 'Segoe UI', sans-serif; margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+        #app { width: 95%; max-width: 900px; height: 90vh; background: rgba(10, 20, 30, 0.95); border: 2px solid var(--neon); border-radius: 15px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 0 30px rgba(0,242,255,0.2); }
+        #scene-container { width: 100%; height: 40%; background: #000; border-bottom: 1px solid var(--neon); display: flex; justify-content: center; align-items: center; overflow: hidden; }
+        #scene-img { width: 100%; height: 100%; object-fit: contain; }
+        #hud { padding: 15px; display: flex; justify-content: space-between; background: rgba(0, 242, 255, 0.1); font-family: monospace; }
+        #timer { font-size: 1.8em; color: var(--alert); text-shadow: 0 0 10px var(--alert); }
+        #game-content { flex-grow: 1; padding: 20px; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 15px; }
+        .opt-btn { background: rgba(0, 242, 255, 0.05); border: 1px solid var(--neon); color: white; padding: 15px; cursor: pointer; border-radius: 5px; font-size: 1.1em; transition: 0.2s; }
+        .opt-btn:hover { background: var(--neon); color: black; font-weight: bold; }
+        #log { padding: 10px; background: #000; color: var(--neon); font-family: monospace; border-top: 1px solid var(--neon); min-height: 20px; }
+        .shake { animation: shake 0.5s; }
+        @keyframes shake { 0%, 100% { transform: translate(0,0); } 25% { transform: translate(-5px,0); } 75% { transform: translate(5px,0); } }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div id="scene-container"><img id="scene-img" src="" alt="Lab Scene"></div>
+    <div id="hud">
+        <div>ZONA: <span id="area-name">---</span></div>
+        <div id="timer">15:00</div>
+    </div>
+    <div id="game-content">
+        <div style="font-size: 0.8em; color: var(--neon);">ENIGMA <span id="q-num">1</span>/12</div>
+        <h2 id="questionText">Sincronizzazione...</h2>
+        <div id="options" class="options-grid"></div>
+    </div>
+    <div id="log">> Terminale A.N.I.M.A. pronto.</div>
+</div>
+
+<script>
+    let current = 0;
+    let time = 900;
+    let active = true;
+
+    // Immagini caricate da repository pubblici (Wikimedia/Unsplash)
+    const gameData = [
+        { area: "CHIMICA", q: "Qual è il pH neutro?", a: "7", opts: ["3", "7", "10", "14"], img: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/PH_Scale.svg/500px-PH_Scale.svg.png" },
+        { area: "CHIMICA", q: "Numero atomico dell'Idrogeno?", a: "1", opts: ["1", "2", "8", "16"], img: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/Hydrogen_at_2.svg/300px-Hydrogen_at_2.svg.png" },
+        { area: "CHIMICA", q: "Vapore che diventa liquido?", a: "Condensazione", opts: ["Fusione", "Sublimazione", "Evaporazione", "Condensazione"], img: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/15/Water_cycle.png/400px-Water_cycle.png" },
+        { area: "BIO-TECH", q: "Organello che produce energia (ATP)?", a: "Mitocondrio", opts: ["Nucleo", "Ribosoma", "Mitocondrio", "Lisosoma"], img: "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/Animal_cell_structure_en.svg/440px-Animal_cell_structure_en.svg.png" },
+        { area: "BIO-TECH", q: "Luce bianca scissa in colori?", a: "Dispersione", opts: ["Riflessione", "Dispersione", "Diffrazione", "Assorbimento"], img: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f5/Light_dispersion_conceptual_waves.gif/300px-Light_dispersion_conceptual_waves.gif" },
+        { area: "BIO-TECH", q: "Pieno alle 12:00, raddoppio ogni min. Metà alle?", a: "11:59", opts: ["11:30", "11:45", "11:59", "11:00"], img: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/EscherichiaColi_NIAID.jpg/400px-EscherichiaColi_NIAID.jpg" },
+        { area: "MAINFRAME", q: "Fibonacci: 1, 1, 2, 3, 5, 8... ?", a: "13", opts: ["10", "11", "13", "21"], img: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/FibonacciSpiral.svg/400px-FibonacciSpiral.svg.png" },
+        { area: "MAINFRAME", q: "Risolvi: 3x - 12 = 0", a: "4", opts: ["2", "4", "6", "12"], img: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=500&q=60" },
+        { area: "MAINFRAME", q: "Forza (F=m*a) con m=10kg e a=9.8m/s²", a: "98 N", opts: ["9.8 N", "10 N", "98 N", "100 N"], img: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Newton_Second_Law.svg/400px-Newton_Second_Law.svg.png" },
+        { area: "USCITA", q: "Volume del cilindro?", a: "π * r² * h", opts: ["2 * π * r", "π * r² * h", "l³", "4/3 * π * r³"], img: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/Cylinder_geometry.svg/300px-Cylinder_geometry.svg.png" },
+        { area: "USCITA", q: "Probabilità somma 12 con due dadi?", a: "1/36", opts: ["1/6", "1/12", "1/36", "2/36"], img: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a5/Dice_6_and_6.svg/300px-Dice_6_and_6.svg.png" },
+        { area: "USCITA", q: "Codice finale: 2³ * 2² ?", a: "32", opts: ["12", "16", "32", "64"], img: "https://images.unsplash.com/photo-1509228468518-180dd48219d8?auto=format&fit=crop&w=500&q=60" }
+    ];
+
+    function load() {
+        if (current >= gameData.length) {
+            active = false;
+            document.getElementById('game-content').innerHTML = "<h1>MISSIONE COMPIUTA</h1><p>Protocollo Ignis disattivato. Sei salvo.</p>";
+            document.getElementById('scene-img').src = "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=800&q=80";
+            return;
+        }
+        const d = gameData[current];
+        document.getElementById('area-name').innerText = d.area;
+        document.getElementById('q-num').innerText = current + 1;
+        document.getElementById('questionText').innerText = d.q;
+        document.getElementById('scene-img').src = d.img;
+        
+        const optGrid = document.getElementById('options');
+        optGrid.innerHTML = "";
+        d.opts.forEach(o => {
+            const b = document.createElement('button');
+            b.className = 'opt-btn';
+            b.innerText = o;
+            b.onclick = () => {
+                if(o === d.a) { current++; load(); document.getElementById('log').innerText = "> CODICE OK."; }
+                else { time -= 60; document.getElementById('app').classList.add('shake'); setTimeout(() => document.getElementById('app').classList.remove('shake'), 400); document.getElementById('log').innerText = "> ERRORE!"; }
+            };
+            optGrid.appendChild(b);
+        });
+    }
+
+    setInterval(() => {
+        if (!active || time <= 0) return;
+        time--;
+        let m = Math.floor(time/60);
+        let s = time%60;
+        document.getElementById('timer').innerText = `${m}:${s<10?'0':''}${s}`;
+        if(time <= 0) document.getElementById('app').innerHTML = "<h1>BOOM! TEMPO SCADUTO.</h1>";
+    }, 1000);
+
+    load();
+</script>
+</body>
+</html>
